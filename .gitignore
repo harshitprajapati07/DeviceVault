@@ -1,0 +1,32 @@
+# Dependencies & build output
+node_modules/
+www/app.bundle.js
+android/.gradle/
+android/app/build/
+android/build/
+android/captures/
+android/app/src/main/assets/public/
+
+# Local config & signing secrets (NEVER commit)
+android/keystore.properties
+android/local.properties
+*.jks
+*.keystore
+*.p12
+
+# Binaries & personal data
+*.apk
+*.aab
+*.dvbackup
+*.db
+*.db.enc
+.env*
+data/
+uploads/
+
+# Editor / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

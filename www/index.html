@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://localhost http://localhost capacitor:; img-src 'self' blob: data: capacitor: https://localhost http://localhost; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>Device Vault</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Auth / PIN Lock / Recovery Screen -->
+  <div id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="shield-badge lg">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.5 9.5-8 10-4.5-.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+        </div>
+        <h1 class="app-title">Device Vault</h1>
+        <p class="muted small">Offline · SQLCipher · AES-256-GCM</p>
+      </div>
+
+      <!-- First-time PIN Setup -->
+      <form id="setupForm" class="stack hidden">
+        <h2 class="center-title">Create 6-Digit PIN</h2>
+        <p class="muted small center-text">Your database and documents are encrypted privately on this phone.</p>
+        <label>6-Digit PIN<input id="setupPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="••••••" required /></label>
+        <label>Confirm 6-Digit PIN<input id="setupPin2" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="••••••" required /></label>
+        <label id="setupBioWrap" class="inline-check hidden"><input id="setupBio" type="checkbox" checked /> Enable Fingerprint Unlock</label>
+        <label>Auto-lock after idle
+          <select id="setupLockMins">
+            <option value="1">1 minute</option>
+            <option value="2" selected>2 minutes</option>
+            <option value="5">5 minutes</option>
+            <option value="10">10 minutes</option>
+            <option value="15">15 minutes</option>
+            <option value="0">Never (still locks on background)</option>
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">Create Encrypted Vault</button>
+      </form>
+
+      <!-- Recovery Key Display (shown once) -->
+      <div id="recoveryDisplay" class="stack hidden">
+        <h2 class="center-title">Save Recovery Key</h2>
+        <p class="muted small center-text">Shown <strong>only once</strong>. Use it if you forget your PIN.</p>
+        <div id="recoveryCode" class="recovery-code"></div>
+        <button type="button" id="recDoneBtn" class="btn btn-primary btn-block">I Saved It</button>
+      </div>
+
+      <!-- Unlock with PIN or Fingerprint -->
+      <form id="unlockForm" class="stack hidden">
+        <h2 class="center-title">Unlock Vault</h2>
+        <label>6-Digit PIN<input id="unlockPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="••••••" required /></label>
+        <button type="submit" class="btn btn-primary btn-block">Unlock with PIN</button>
+        <button type="button" id="bioUnlockBtn" class="btn btn-block hidden">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 11c0 3.5-1 6-2 8"/><path d="M8 10a4 4 0 0 1 8 0c0 2-.5 5-1.5 7"/><path d="M5 10a7 7 0 0 1 14 0c0 3-1 6-2 8"/><path d="M12 14v1"/></svg>
+          Use Fingerprint
+        </button>
+        <button type="button" id="showResetBtn" class="link-btn">Forgot PIN? Use recovery key</button>
+      </form>
+
+      <!-- Reset PIN via Recovery Key -->
+      <form id="resetForm" class="stack hidden">
+        <h2 class="center-title">Reset PIN</h2>
+        <label>Recovery Key<input id="resetKey" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" required /></label>
+        <label>New 6-Digit PIN<input id="resetPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required /></label>
+        <label>Confirm New PIN<input id="resetPin2" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required /></label>
+        <button type="submit" class="btn btn-primary btn-block">Reset & Unlock</button>
+        <button type="button" id="backToUnlockBtn" class="link-btn">Back to unlock</button>
+      </form>
+
+      <div id="authError" class="form-error hidden"></div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="appShell" class="app-shell hidden">
+    <header class="app-header">
+      <h1 class="app-title" id="headerTitle">Device Vault</h1>
+      <button id="lockIconBtn" class="avatar-btn" title="Lock Vault" aria-label="Lock Vault">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      </button>
+    </header>
+
+    <main class="main-content">
+      <!-- Dashboard -->
+      <section id="tabDashboard" class="tab-view">
+        <div class="hero-card">
+          <div class="shield-badge">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.5 9.5-8 10-4.5-.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+          </div>
+          <div class="hero-body">
+            <span class="hero-label">Total Protected Value</span>
+            <strong id="heroTotal" class="hero-value">₹0</strong>
+          </div>
+        </div>
+
+        <div id="kpiRow" class="kpi-row"></div>
+
+        <div class="filter-bar">
+          <input id="searchInput" type="search" placeholder="Search devices, brands, policies..." />
+          <select id="categoryFilter">
+            <option value="">All</option>
+            <option>Mobile</option><option>TV</option><option>Car</option><option>Bike</option>
+            <option>Laptop</option><option>Appliance</option><option>Audio</option><option>Other</option>
+          </select>
+          <select id="statusFilter">
+            <option value="">Status</option>
+            <option value="action">Action</option>
+            <option value="emi">EMI</option>
+            <option value="safe">Safe</option>
+          </select>
+        </div>
+
+        <div id="deviceList" class="device-list"></div>
+      </section>
+
+      <!-- Add / Edit Item -->
+      <section id="tabAdd" class="tab-view hidden">
+        <form id="deviceForm" class="card-section stack">
+          <div class="section-head">
+            <h2 id="formHeading">Add Item</h2>
+            <button type="button" id="cancelEditBtn" class="btn btn-sm hidden">Cancel</button>
+          </div>
+          <input type="hidden" name="id" />
+
+          <div class="sub-card">
+            <h3>Device & Cost</h3>
+            <div class="grid-2">
+              <label class="span-2">Name *<input name="name" required placeholder="iPhone 16 / Sony TV / Creta" /></label>
+              <label>Category
+                <select name="category">
+                  <option>Mobile</option><option>TV</option><option>Car</option><option>Bike</option>
+                  <option>Laptop</option><option>Appliance</option><option>Audio</option><option>Other</option>
+                </select>
+              </label>
+              <label>Cost (₹) *<input name="price" type="number" inputmode="decimal" min="0" step="0.01" required /></label>
+              <label>Brand<input name="brand" placeholder="Apple / Sony" /></label>
+              <label>Model<input name="model" /></label>
+              <label>Purchase Date<input name="purchase_date" type="date" /></label>
+              <label>Vendor<input name="vendor" placeholder="Amazon / Croma" /></label>
+              <label class="span-2">Serial / IMEI / Reg No.<input name="serial_no" /></label>
+            </div>
+          </div>
+
+          <div class="sub-card">
+            <h3>Warranty</h3>
+            <div class="grid-2">
+              <label>Provider<input name="warranty_provider" /></label>
+              <label>Expiry Date<input name="warranty_end" type="date" /></label>
+              <label class="span-2">Notes<input name="warranty_notes" /></label>
+            </div>
+          </div>
+
+          <div class="sub-card">
+            <h3>Insurance</h3>
+            <div class="grid-2">
+              <label>Provider<input name="insurance_provider" /></label>
+              <label>Policy No.<input name="insurance_policy" /></label>
+              <label>Premium (₹)<input name="insurance_premium" type="number" inputmode="decimal" min="0" step="0.01" /></label>
+              <label>Expiry Date<input name="insurance_end" type="date" /></label>
+              <label class="span-2">Notes<input name="insurance_notes" /></label>
+            </div>
+          </div>
+
+          <div class="sub-card">
+            <label class="inline-check"><input name="has_emi" id="hasEmiToggle" type="checkbox" /> <strong>Track EMI</strong></label>
+            <div id="emiFields" class="grid-2 hidden" style="margin-top:10px">
+              <label>Down Payment (₹)<input name="down_payment" type="number" inputmode="decimal" min="0" step="0.01" /></label>
+              <label>Loan Amount (₹)<input name="loan_principal" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Auto" /></label>
+              <label>Interest (%/yr)<input name="interest_rate" type="number" inputmode="decimal" min="0" step="0.01" /></label>
+              <label>Tenure (mo)<input name="emi_tenure" type="number" inputmode="numeric" min="0" step="1" /></label>
+              <label>Monthly EMI (₹)<input name="emi_amount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Auto" /></label>
+              <label>Start Date<input name="emi_start_date" type="date" /></label>
+              <label>Lender<input name="emi_lender" placeholder="HDFC / Bajaj" /></label>
+              <label id="initialPaidWrap">Paid EMIs<input name="initial_paid_emis" type="number" inputmode="numeric" min="0" step="1" value="0" /></label>
+            </div>
+          </div>
+
+          <div id="initDocsBox" class="sub-card stack">
+            <h3>Photos, Bills & PDFs (Optional)</h3>
+            <div class="row-2">
+              <button type="button" class="btn btn-sm" id="addCamDeviceBtn">📷 Device Photo</button>
+              <button type="button" class="btn btn-sm" id="addCamBillBtn">📷 Snap Bill</button>
+            </div>
+            <button type="button" class="btn btn-sm" id="addPickInitBtn">📄 Pick Image / PDF</button>
+            <div id="pendingDocsList" class="muted small"></div>
+          </div>
+
+          <label>Notes<textarea name="notes" rows="2"></textarea></label>
+          <button type="submit" id="saveDeviceBtn" class="btn btn-primary btn-block">Save Device</button>
+        </form>
+      </section>
+
+      <!-- Receipts -->
+      <section id="tabReceipts" class="tab-view hidden">
+        <div id="receiptsGrid" class="receipts-grid"></div>
+      </section>
+
+      <!-- Settings -->
+      <section id="tabSettings" class="tab-view hidden stack">
+        <div class="card-section stack">
+          <h3>Security Status</h3>
+          <div class="pill-list">
+            <span class="pill pill-safe">Offline (No INTERNET)</span>
+            <span class="pill pill-safe">SQLCipher DB</span>
+            <span class="pill pill-safe">AES-256-GCM Docs</span>
+            <span class="pill pill-safe">Cloud Backup Off</span>
+          </div>
+          <button id="lockNowBtn" class="btn btn-block">Lock Vault Now</button>
+        </div>
+
+        <div class="card-section stack">
+          <h3>Unlock & Auto-Lock</h3>
+          <label class="inline-check"><input id="bioToggle" type="checkbox" /> Fingerprint Unlock</label>
+          <label>Idle Auto-Lock
+            <select id="autoLockSelect">
+              <option value="1">1 minute</option>
+              <option value="2">2 minutes</option>
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="0">Never (still locks on background)</option>
+            </select>
+          </label>
+        </div>
+
+        <form id="changePinForm" class="card-section stack">
+          <h3>Change 6-Digit PIN</h3>
+          <input name="cur" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Current PIN" required />
+          <input name="next" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="New 6-digit PIN" required />
+          <button type="submit" class="btn btn-primary">Update PIN</button>
+        </form>
+
+        <form id="regenRecForm" class="card-section stack">
+          <h3>Regenerate Recovery Key</h3>
+          <input name="cur" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Current PIN" required />
+          <button type="submit" class="btn">Generate New Key</button>
+        </form>
+
+        <div class="card-section stack">
+          <h3>Encrypted Backup (.dvbackup)</h3>
+          <p class="muted small">Export to a file or restore from an encrypted backup.</p>
+          <input id="backupPw" type="password" placeholder="Backup password (min 8 chars)" />
+          <div class="row-2">
+            <button id="exportBackupBtn" type="button" class="btn btn-primary">Export</button>
+            <button id="restoreBackupBtn" type="button" class="btn btn-danger">Restore</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Fixed Bottom Navigation -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="Dashboard">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
+        <span>Dashboard</span>
+      </button>
+      <button class="nav-btn" data-tab="Add">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+        <span>Add Item</span>
+      </button>
+      <button class="nav-btn" data-tab="Receipts">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+        <span>Receipts</span>
+      </button>
+      <button class="nav-btn" data-tab="Settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Device Detail Modal -->
+  <div id="detailModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div style="min-width:0">
+          <h2 id="detailTitle"></h2>
+          <p id="detailSub" class="muted small"></p>
+        </div>
+        <div class="btn-row">
+          <button id="editDeviceBtn" class="btn btn-sm">Edit</button>
+          <button id="deleteDeviceBtn" class="btn btn-sm btn-danger">Del</button>
+          <button class="icon-btn" data-close="detailModal" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div id="detailBody" class="detail-body"></div>
+    </div>
+  </div>
+
+  <!-- Lightbox -->
+  <div id="lightbox" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="lightbox-wrap">
+      <button class="icon-btn lightbox-close" data-close="lightbox" aria-label="Close">×</button>
+      <img id="lightboxImg" alt="Preview" />
+      <button id="lightboxShareBtn" class="btn btn-sm btn-primary">Open / Share Copy</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="./app.bundle.js"></script>
+</body>
+</html>

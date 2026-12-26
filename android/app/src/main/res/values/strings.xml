@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Device Vault</string>
+    <string name="title_activity_main">Device Vault</string>
+    <string name="package_name">com.devicevault.app</string>
+    <string name="custom_url_scheme">com.devicevault.app</string>
+</resources>
