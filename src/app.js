@@ -143,6 +143,7 @@ async function enterApp() {
 
 async function lockApp(msg) {
   if (state.idleTimer) clearTimeout(state.idleTimer);
+  setSidebarOpen(false);
   revokeAllBlobs();
   await vault.lock();
   state.devices = [];
@@ -157,11 +158,59 @@ async function lockApp(msg) {
   if (msg) toast(msg);
 }
 
+const THEME_KEY = 'dv_theme';
+const systemThemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+function getThemePref() {
+  const v = localStorage.getItem(THEME_KEY);
+  return v === 'light' || v === 'dark' || v === 'system' ? v : 'system';
+}
+
+function applyTheme(pref = getThemePref()) {
+  const resolved = pref === 'system' ? (systemThemeQuery.matches ? 'dark' : 'light') : pref;
+  document.documentElement.setAttribute('data-theme', resolved);
+  document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.themeChoice === pref);
+  });
+  const statusEl = $('themeStatus');
+  if (statusEl) {
+    statusEl.textContent = pref === 'system'
+      ? `Following phone setting (currently ${resolved})`
+      : `Using ${resolved} theme`;
+  }
+}
+
+function setThemePref(pref) {
+  localStorage.setItem(THEME_KEY, pref);
+  applyTheme(pref);
+}
+
+systemThemeQuery.addEventListener('change', () => {
+  if (getThemePref() === 'system') applyTheme('system');
+});
+applyTheme();
+
+function setSidebarOpen(open) {
+  const sb = $('sidebar');
+  const bd = $('sidebarBackdrop');
+  const btn = $('menuBtn');
+  if (!sb || !bd) return;
+  sb.classList.toggle('open', open);
+  sb.setAttribute('aria-hidden', String(!open));
+  bd.classList.toggle('hidden', !open);
+  if (btn) btn.setAttribute('aria-expanded', String(open));
+}
+
+function isSidebarOpen() {
+  return $('sidebar')?.classList.contains('open');
+}
+
 function switchTab(tab) {
   state.activeTab = tab;
   document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   ['Dashboard', 'Add', 'Receipts', 'Settings'].forEach((t) => $('tab' + t).classList.toggle('hidden', t !== tab));
   $('headerTitle').textContent = tab === 'Dashboard' ? 'Device Vault' : tab === 'Add' ? 'Add Item' : tab;
+  setSidebarOpen(false);
   if (tab === 'Receipts') renderReceipts();
 }
 
@@ -516,12 +565,45 @@ $('resetForm').onsubmit = async (e) => {
   } catch (err) { showAuthError(err.message); }
 };
 
+// Sidebar menu & swipe gestures (left-to-right opens, right-to-left closes)
+$('menuBtn').onclick = () => setSidebarOpen(!isSidebarOpen());
+$('sidebarBackdrop').onclick = () => setSidebarOpen(false);
+
+let swipeStart = null;
+document.addEventListener('touchstart', (e) => {
+  if (e.touches.length !== 1) return;
+  const t = e.touches[0];
+  swipeStart = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  if (!swipeStart || e.changedTouches.length !== 1) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - swipeStart.x;
+  const dy = t.clientY - swipeStart.y;
+  const startX = swipeStart.x;
+  swipeStart = null;
+  if ($('appShell').classList.contains('hidden')) return;
+  if (!$('detailModal').classList.contains('hidden') || !$('lightbox').classList.contains('hidden')) return;
+  if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+  if (dx > 0 && !isSidebarOpen() && startX <= Math.max(48, window.innerWidth * 0.35)) {
+    setSidebarOpen(true);
+  } else if (dx < 0 && isSidebarOpen()) {
+    setSidebarOpen(false);
+  }
+}, { passive: true });
+
 // Navigation & Forms
 document.querySelectorAll('.nav-btn').forEach((b) => {
   b.onclick = () => {
     if (b.dataset.tab === 'Add' && $('deviceForm').elements.id.value) resetForm();
     switchTab(b.dataset.tab);
     resetIdleTimer();
+  };
+});
+document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
+  btn.onclick = () => {
+    setThemePref(btn.dataset.themeChoice);
+    toast(`Theme: ${btn.textContent}`);
   };
 });
 $('searchInput').oninput = renderDashboard;
@@ -586,7 +668,6 @@ $('deviceForm').onsubmit = async (e) => {
 };
 
 // Settings
-$('lockIconBtn').onclick = () => lockApp('Locked');
 $('lockNowBtn').onclick = () => lockApp('Locked');
 $('autoLockSelect').onchange = async (e) => {
   state.autoLockMinutes = await vault.setAutoLock(Number(e.target.value));
@@ -713,6 +794,10 @@ document.addEventListener('click', async (e) => {
 
 // Android Hardware Back Button
 App.addListener('backButton', () => {
+  if (isSidebarOpen()) {
+    setSidebarOpen(false);
+    return;
+  }
   if (!$('lightbox').classList.contains('hidden')) {
     $('lightbox').classList.add('hidden');
     $('lightboxImg').src = '';
@@ -739,6 +824,7 @@ App.addListener('appStateChange', ({ isActive }) => {
 });
 
 (async function init() {
+  applyTheme();
   resetForm();
   await vault.clearViewCache();
   const s = await vault.getStatus();

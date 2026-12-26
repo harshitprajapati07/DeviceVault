@@ -13,6 +13,7 @@ Built with **Capacitor 7**, **SQLCipher**, and **Web Crypto API (AES-256-GCM)**.
 - **EMI Tracker** — Automatic monthly EMI calculation, prior-paid count, pending amount, payment history, and undo. Uses **local-time date math** (fixes IST `-1 day` bug) and **month-end clamping** (EMIs starting on 29th–31st never skip months).
 - **Encrypted Bills, Photos & PDFs** — Capture via camera (without saving to the public Gallery) or pick images/PDFs. Validated by **real magic bytes** (JPEG, PNG, GIF, WebP, HEIC/HEIF, PDF), encrypted with AES-256-GCM in app-private storage, and viewed via a cleared temp cache.
 - **PIN + Fingerprint Lock** — 6-digit PIN with PBKDF2-SHA256 (`310,000` iterations) + failed-attempt cooldown, one-time **Recovery Key**, optional **Android BiometricPrompt** unlock, idle auto-lock, and background auto-lock.
+- **Slide-out Navigation & Themes** — Left-edge swipe or `☰` menu drawer for quick navigation, plus **System / Light / Dark** theme selector that follows your phone's display mode automatically.
 - **Encrypted Backup & Restore (`.dvbackup`)** — Export and restore your entire database and documents in a single password-protected AES-256-GCM archive.
 - **100% Offline** — Zero servers, zero API keys, zero analytics, zero cloud backup, and no `INTERNET` permission in the final APK.
 
